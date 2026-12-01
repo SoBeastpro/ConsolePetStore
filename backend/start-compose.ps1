@@ -10,7 +10,12 @@ Set-Location $Root
 docker compose --env-file $EnvFile -f $Compose up -d --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+$appPort = "8080"
+foreach ($line in Get-Content -LiteralPath $EnvFile) {
+    if ($line -match '^\s*APP_PORT=(.+)$') { $appPort = $Matches[1].Trim() }
+}
+
 Write-Host ""
-Write-Host "API:     http://localhost:8080/api"
-Write-Host "Swagger: http://localhost:8080/swagger-ui.html"
-Write-Host "Health:  http://localhost:8080/actuator/health"
+Write-Host "API:     http://localhost:${appPort}/api"
+Write-Host "Swagger: http://localhost:${appPort}/swagger-ui.html"
+Write-Host "Health:  http://localhost:${appPort}/actuator/health"

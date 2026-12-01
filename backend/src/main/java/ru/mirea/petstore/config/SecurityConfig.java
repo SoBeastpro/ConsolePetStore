@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
@@ -17,12 +18,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import ru.mirea.petstore.dto.ApiError;
 import ru.mirea.petstore.security.JwtAuthenticationFilter;
 import ru.mirea.petstore.security.PasswordChangeRequiredFilter;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -155,15 +156,29 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(properties.cors().asList());
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID", "X-Confirm-Delete"));
-        configuration.setExposedHeaders(List.of("X-Correlation-ID", "Content-Disposition"));
-        configuration.setAllowCredentials(true);
-        configuration.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
+        List<String> configuredOrigins = properties.cors().asList();
+        return request -> {
+            CorsConfiguration configuration = new CorsConfiguration();
+            List<String> origins = new ArrayList<>(configuredOrigins);
+            // Браузер шлёт Origin и у same-origin POST. Nginx отдаёт страницу и API
+            // с одного адреса, поэтому источник, совпадающий с Host, нужно пропускать,
+            // даже если порт фронтенда не перечислен в CORS_ALLOWED_ORIGINS.
+            String origin = request.getHeader(HttpHeaders.ORIGIN);
+            String host = request.getHeader(HttpHeaders.HOST);
+            if (origin != null && host != null && !host.isBlank()) {
+                String sameOrigin = request.getScheme() + "://" + host;
+                if (origin.equalsIgnoreCase(sameOrigin)
+                        && origins.stream().noneMatch(origin::equalsIgnoreCase)) {
+                    origins.add(origin);
+                }
+            }
+            configuration.setAllowedOrigins(origins);
+            configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+            configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID", "X-Confirm-Delete"));
+            configuration.setExposedHeaders(List.of("X-Correlation-ID", "Content-Disposition"));
+            configuration.setAllowCredentials(true);
+            configuration.setMaxAge(3600L);
+            return configuration;
+        };
     }
 }
